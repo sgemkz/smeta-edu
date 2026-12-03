@@ -4,6 +4,7 @@ const items = document.querySelector("#items");
 const template = document.querySelector("#item-template");
 const addButton = document.querySelector("#add-item");
 const totalOutput = document.querySelector("#total");
+const totalInWords = document.querySelector("#total-in-words");
 const discountInput = document.querySelector("#discount");
 const vatInput = document.querySelector("#vat");
 const currencySelect = document.querySelector("#currency");
@@ -73,6 +74,41 @@ function formatMoney(value, currency = currencySelect.value) {
 function roundAmount(value) {
   const rounded = Number.isFinite(value) ? Math.round(value) : 0;
   return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function amountInWords(value, currency = currencySelect.value) {
+  const amount = roundAmount(value);
+  if (currency !== "₸" || amount <= 0 || amount > 999999999) return "";
+
+  const units = ["", "один", "два", "три", "четыре", "пять", "шесть", "семь", "восемь", "девять"];
+  const teens = ["десять", "одиннадцать", "двенадцать", "тринадцать", "четырнадцать", "пятнадцать", "шестнадцать", "семнадцать", "восемнадцать", "девятнадцать"];
+  const tens = ["", "", "двадцать", "тридцать", "сорок", "пятьдесят", "шестьдесят", "семьдесят", "восемьдесят", "девяносто"];
+  const hundreds = ["", "сто", "двести", "триста", "четыреста", "пятьсот", "шестьсот", "семьсот", "восемьсот", "девятьсот"];
+  const groups = [
+    { divisor: 1000000, forms: ["миллион", "миллиона", "миллионов"] },
+    { divisor: 1000, forms: ["тысяча", "тысячи", "тысяч"], feminine: true },
+    { divisor: 1 },
+  ];
+  const words = [];
+  for (const { divisor, forms, feminine } of groups) {
+    const group = Math.floor(amount / divisor) % 1000;
+    if (group === 0) continue;
+    const lastTwo = group % 100;
+    const last = group % 10;
+    words.push(hundreds[Math.floor(group / 100)]);
+    if (lastTwo >= 10 && lastTwo <= 19) {
+      words.push(teens[lastTwo - 10]);
+    } else {
+      words.push(tens[Math.floor(lastTwo / 10)]);
+      words.push(feminine && last === 1 ? "одна" : feminine && last === 2 ? "две" : units[last]);
+    }
+    if (forms) {
+      const form = lastTwo >= 11 && lastTwo <= 14 ? 2 : last === 1 ? 0 : last >= 2 && last <= 4 ? 1 : 2;
+      words.push(forms[form]);
+    }
+  }
+  const text = words.filter(Boolean).join(" ") + " тенге";
+  return text[0].toUpperCase() + text.slice(1);
 }
 
 function updateSummaryRow(rowId, outputId, amount) {
@@ -150,6 +186,9 @@ function recalculate() {
   updateSummaryRow("#discounted-row", "#discounted-amount", discounted);
   updateSummaryRow("#vat-row", "#vat-amount", vat);
   totalOutput.textContent = formatMoney(discounted + vat);
+  const words = amountInWords(discounted + vat);
+  totalInWords.textContent = words ? `Сумма прописью: ${words}` : "";
+  totalInWords.hidden = !words;
   updatePayment(roundAmount(discounted + vat));
   for (const symbol of document.querySelectorAll("[data-currency]")) {
     symbol.textContent = currencySelect.value;
@@ -328,6 +367,7 @@ function buildMessage() {
     lines.push(`НДС (${parseNumber(vatInput.value)} %): ${document.querySelector("#vat-amount").textContent}`);
   }
   lines.push(`Итого к оплате: ${totalOutput.textContent}`);
+  if (!totalInWords.hidden) lines.push(totalInWords.textContent);
   if (savedFields.comment.value.trim()) lines.push("", savedFields.comment.value.trim());
   return lines.join("\n");
 }
